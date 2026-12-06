@@ -77,3 +77,50 @@ create table if not exists checklist (
 );
 alter table checklist enable row level security;
 create policy "admin checklist" on checklist for all to authenticated using ((select es_admin())) with check ((select es_admin()));
+
+-- Escenas programadas (solo admin)
+-- Flujo: pendiente → (check) programada / atrasada → atrasada se aprueba → aprobada
+--        el admin puede pedir "repetir": se quita el check y queda en repetir; al volver a marcarla cuenta como a tiempo
+create table if not exists escenas_programadas (
+  semana text not null check (semana ~ '^\d{4}-W\d{2}$'),
+  sucursal text not null check (sucursal in ('roma','pedregal','pdc','aguascalientes','queretaro','puebla','satelite','animas','xalapa','lagos','metepec')),
+  escena text check (char_length(escena) <= 60),
+  programada boolean not null default false,
+  notas text check (char_length(notas) <= 500),
+  estado text not null default 'pendiente' check (estado in ('pendiente','programada','atrasada','aprobada','repetir')),
+  repeticiones int not null default 0 check (repeticiones between 0 and 99),
+  programada_at timestamptz,
+  resuelta_at timestamptz,
+  updated_at timestamptz not null default now(),
+  primary key (semana, sucursal)
+);
+alter table escenas_programadas enable row level security;
+create policy "admin escenas programadas" on escenas_programadas for all to authenticated using ((select es_admin())) with check ((select es_admin()));
+
+-- Fecha límite: jueves 18:00 (hora de CDMX) de la semana ISO
+create or replace function escena_limite(semana text) returns timestamptz language sql immutable set search_path = public as
+$$ select ((to_date(semana, 'IYYY-"W"IW') + 3)::timestamp + interval '18 hours') at time zone 'America/Mexico_City' $$;
+
+-- El servidor decide si llegó a tiempo o atrasada
+create or replace function escena_estado() returns trigger language plpgsql set search_path = public as
+$$ begin
+  new.updated_at = now();
+  if new.programada and (tg_op = 'INSERT' or not old.programada) then
+    new.programada_at = now();
+    new.resuelta_at = null;
+    -- Una repetición pedida por el admin no cuenta como atraso
+    new.estado = case when tg_op = 'UPDATE' and old.estado = 'repetir' then 'programada'
+                      when now() > escena_limite(new.semana) then 'atrasada' else 'programada' end;
+  elsif not new.programada then
+    new.programada_at = null;
+    new.resuelta_at = null;
+    if new.estado <> 'repetir' then new.estado = 'pendiente'; end if;
+  elsif new.estado = 'aprobada' and old.estado <> 'aprobada' then
+    new.resuelta_at = now();
+  elsif new.estado in ('pendiente','repetir') then
+    new.estado = old.estado;
+  end if;
+  return new;
+end $$;
+drop trigger if exists escenas_programadas_estado on escenas_programadas;
+create trigger escenas_programadas_estado before insert or update on escenas_programadas for each row execute function escena_estado();
