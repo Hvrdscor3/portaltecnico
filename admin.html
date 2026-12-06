@@ -68,6 +68,7 @@ tr:last-child td{border-bottom:0}
 <body>
 <header><div class="wrap bar"><div class="brand"><b>Light <span>Jockeys</span></b><small>Administración del portal técnico</small></div><div id="who"></div></div></header>
 <main class="wrap" id="main"></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
 <script>
 const SB={url:"https://bstwswxraymgeucrsgdk.supabase.co",key:"sb_publishable_aEX65ozyBFsx6j78pPRO4g_TwEEQRy0"};
 const SUC={roma:"Roma",pedregal:"Pedregal",pdc:"PDC",aguascalientes:"Aguascalientes",queretaro:"Querétaro",puebla:"Puebla",satelite:"Satélite",animas:"Ánimas",xalapa:"Xalapa",lagos:"Lagos",metepec:"Metepec"};
@@ -105,7 +106,7 @@ function epHTML(){const w=semana(WK),lim=epLimite(w),venc=Date.now()>lim,f=x=>x.
  const v=(s,k)=>{const d=EPD[w.id+"|"+s+"|"+k];return d!==undefined?d:(EP[s]&&EP[s][k])||""};
  return`<section class="card"><header><h2>Escenas programadas ${atr?`<span class="pill p-pend" style="margin-left:6px"><i></i>${atr} por aprobar</span>`:""}</h2><div class="wk"><button class="btn" data-wk="-1" aria-label="Semana anterior">‹</button><b>Semana ${w.n}</b><button class="btn" data-wk="1" aria-label="Semana siguiente">›</button>${WK?`<button class="btn" data-wk="0">Hoy</button>`:""}</div></header>
  <div class="ephead"><p class="small muted" style="margin:0">Fecha límite: jueves ${f(lim)}, 18:00${venc?" (ya pasó)":""} · ${listas} de ${ids.length} listas${atr?` · ${atr} atrasadas`:""}${rep?` · ${rep} por repetir`:""}${pen?` · ${pen} pendientes`:""}</p>
- ${atr>1?`<button class="btn" id="ep-okall">Aprobar las ${atr} atrasadas</button>`:""}</div>
+ <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap">${atr>1?`<button class="btn" id="ep-okall">Aprobar las ${atr} atrasadas</button>`:""}<button class="btn" id="ep-pdf">Exportar PDF</button></div></div>
  <div class="prog"><i style="width:${Math.round(listas/ids.length*100)}%"></i></div>
  <datalist id="ep-dl">${ESCENAS.map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
  <div class="tblw"><table class="ep"><thead><tr><th>Sucursal</th><th>Escena</th><th style="text-align:center">Programada</th><th>Estado</th><th>Notas</th><th><span style="position:absolute;left:-9999px">Acciones</span></th></tr></thead><tbody>
@@ -120,6 +121,52 @@ function epHTML(){const w=semana(WK),lim=epLimite(w),venc=Date.now()>lim,f=x=>x.
   <td><div class="acts">${r&&r.estado==="atrasada"?`<button class="btn pri" data-epok="${s}"${b}>Aprobar</button>`:""}${on?`<button class="btn" data-eprep="${s}"${b}>Repetir</button>`:""}</div></td></tr>`}).join("")}
  </tbody></table></div>
  <p class="small muted" style="margin:0">Marca el check cuando la sucursal tenga la escena lista. Si se marca después del jueves 18:00 queda atrasada y hay que aprobarla. Con <b>Repetir</b> se quita el check y la sucursal la vuelve a hacer; al marcarla otra vez cuenta a tiempo.</p></section>`}
+function epPDF(){
+ if(!window.jspdf){MSG="No cargó el generador de PDF. Revisa tu conexión y recarga la página.";render();return}
+ const w=semana(WK),lim=epLimite(w),venc=Date.now()>lim,f=x=>x.toLocaleDateString("es-MX",{day:"numeric",month:"short"});
+ const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:"landscape",unit:"mm",format:"a4"});
+ const PC={"p-open":[46,158,79],"p-pend":[224,138,0],"p-bad":[214,40,57],"p-rep":[130,80,210],"p-none":[120,120,120]};
+ const ids=Object.keys(SUC),cnt=k=>ids.filter(s=>(EP[s]&&EP[s].estado||"pendiente")===k).length;
+ const cols=[["Sucursal",12,30],["Escena",44,40],["Programada",86,20],["Estado",108,40],["Marcada",150,34],["Rep.",186,10],["Notas",198,88]];
+ doc.setFont("helvetica","bold");doc.setFontSize(17);doc.setTextColor(20,20,20);doc.text("LIGHT JOCKEYS · Escenas programadas",12,16);
+ doc.setFont("helvetica","normal");doc.setFontSize(10);doc.setTextColor(90,90,90);
+ doc.text(`Semana ${w.n} · del jueves ${f(dd(w.lun,3))} al domingo ${f(dd(w.lun,6))} · Fecha límite: jueves ${f(lim)}, 18:00   ·   Generado el ${new Date().toLocaleString("es-MX",{day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"})}`,12,23);
+ let y=31;doc.setFontSize(10);doc.setTextColor(30,30,30);
+ const res=[[cnt("programada"),"a tiempo","p-open"],[cnt("aprobada"),"atrasadas aprobadas","p-open"],[cnt("atrasada"),"atrasadas por aprobar","p-pend"],[cnt("repetir"),"por repetir","p-rep"],[cnt("pendiente"),venc?"vencidas":"pendientes",venc?"p-bad":"p-none"]];
+ let x=12;doc.setFont("helvetica","bold");const tl=(cnt("programada")+cnt("aprobada"))+" de "+ids.length+" listas";doc.text(tl,x,y);x+=doc.getTextWidth(tl)+8;doc.setFont("helvetica","normal");
+ res.forEach(([n,l,c])=>{if(!n)return;const s=n+" "+l;doc.setFillColor(...PC[c]);doc.circle(x+1.4,y-1.2,1.4,"F");doc.text(s,x+4,y);x+=doc.getTextWidth(s)+10});
+ y+=8;
+ const head=()=>{doc.setFillColor(235,237,245);doc.rect(10,y-4.6,277,7,"F");doc.setFont("helvetica","bold");doc.setFontSize(8.5);doc.setTextColor(60,60,60);cols.forEach(([h,cx])=>doc.text(h.toUpperCase(),cx,y));y+=6};
+ head();doc.setFontSize(9.5);
+ Object.entries(SUC).forEach(([s,n],i)=>{const r=EP[s],[el,ec]=epEstado(r,venc);
+  const vals=[n,(r&&r.escena)||"—",r&&r.programada?"Sí":"No",el,r&&r.programada_at?hora(r.programada_at):"—",r&&r.repeticiones?String(r.repeticiones):"—",(r&&r.notas)||""];
+  const cells=vals.map((v,c)=>doc.splitTextToSize(v,cols[c][2]));
+  const hgt=Math.max(...cells.map(c=>c.length||1))*4.2+2.6;
+  if(y+hgt>198){doc.addPage();y=16;head();doc.setFontSize(9.5)}
+  if(i%2){doc.setFillColor(247,248,252);doc.rect(10,y-4.2,277,hgt,"F")}
+  cells.forEach((c,ci)=>{doc.setFont("helvetica",ci===0||ci===3?"bold":"normal");doc.setTextColor(...(ci===3?PC[ec]:[35,35,35]));doc.text(c,cols[ci][1],y)});
+  y+=hgt});
+ const pages=doc.getNumberOfPages();for(let p=1;p<=pages;p++){doc.setPage(p);doc.setFontSize(8);doc.setTextColor(150,150,150);doc.setFont("helvetica","normal");doc.text("Light Jockeys · Portal técnico · Administración",12,204);doc.text(p+" / "+pages,285,204,{align:"right"})}
+ const u=URL.createObjectURL(doc.output("blob")),a=document.createElement("a");a.href=u;a.download="escenas-programadas-"+w.id.toLowerCase()+".pdf";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+function chkPDF(){
+ if(!window.jspdf){MSG="No cargó el generador de PDF. Revisa tu conexión y recarga la página.";render();return}
+ const w=semana(WK),f=x=>x.toLocaleDateString("es-MX",{day:"numeric",month:"short"});
+ const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:"portrait",unit:"mm",format:"a4"});
+ const C={enviado:["Enviado",[46,158,79]],no_labora:["No labora",[130,130,130]],"":["Pendiente",[224,138,0]]};
+ let tot=0,env=0,nl=0;Object.keys(SUC).forEach(s=>DIAS.forEach(([d])=>{const e=CHK[s+"|"+d];if(e==="no_labora")nl++;else{tot++;if(e==="enviado")env++}}));
+ doc.setFont("helvetica","bold");doc.setFontSize(17);doc.setTextColor(20,20,20);doc.text("LIGHT JOCKEYS · Checklist semanal",12,16);
+ doc.setFont("helvetica","normal");doc.setFontSize(10);doc.setTextColor(90,90,90);
+ doc.text(`Semana ${w.n} · del jueves ${f(dd(w.lun,3))} al domingo ${f(dd(w.lun,6))}   ·   Generado el ${new Date().toLocaleString("es-MX",{day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"})}`,12,23);
+ let y=31;doc.setTextColor(30,30,30);doc.setFont("helvetica","bold");const tl=`${env} de ${tot} enviados`;doc.text(tl,12,y);
+ doc.setFont("helvetica","normal");doc.text(`${tot-env} pendientes${nl?` · ${nl} noches no labora`:""}`,16+doc.getTextWidth(tl),y);
+ y+=9;const cx=[12,62,96,130,164];
+ doc.setFillColor(235,237,245);doc.rect(10,y-4.6,190,7,"F");doc.setFont("helvetica","bold");doc.setFontSize(8.5);doc.setTextColor(60,60,60);
+ doc.text("SUCURSAL",cx[0],y);DIAS.forEach(([d,l,k],i)=>doc.text(`${l.toUpperCase()} ${f(dd(w.lun,k))}`,cx[i+1],y));y+=7;doc.setFontSize(10);
+ Object.entries(SUC).forEach(([s,n],i)=>{if(i%2){doc.setFillColor(247,248,252);doc.rect(10,y-4.6,190,7.4,"F")}
+  doc.setFont("helvetica","bold");doc.setTextColor(35,35,35);doc.text(n,cx[0],y);doc.setFont("helvetica","normal");
+  DIAS.forEach(([d],j)=>{const[l,c]=C[CHK[s+"|"+d]||""];doc.setFillColor(...c);doc.circle(cx[j+1]+1.4,y-1.2,1.4,"F");doc.setTextColor(...c);doc.text(l,cx[j+1]+4.5,y)});y+=7.4});
+ doc.setFontSize(8);doc.setTextColor(150,150,150);doc.text("Light Jockeys · Portal técnico · Administración",12,290);
+ const u=URL.createObjectURL(doc.output("blob")),a=document.createElement("a");a.href=u;a.download="checklist-"+w.id.toLowerCase()+".pdf";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
 function bindEP(){const w=semana(WK).id;
  const one=(s,rows)=>{if(rows&&rows[0])EP[s]=rows[0]};
  const run=async(s,fn)=>{if(EPBUSY.has(s))return;EPBUSY.add(s);render();try{await fn()}catch(e){MSG="No se pudo guardar la escena programada. Intenta de nuevo."}EPBUSY.delete(s);render()};
@@ -128,6 +175,7 @@ function bindEP(){const w=semana(WK).id;
  main.querySelectorAll("[data-epck]").forEach(b=>b.onclick=()=>{const s=b.dataset.epck;run(s,()=>up(s,{programada:!(EP[s]&&EP[s].programada)}))});
  main.querySelectorAll("[data-epok]").forEach(b=>b.onclick=()=>{const s=b.dataset.epok;run(s,()=>patch(s,{estado:"aprobada"}))});
  main.querySelectorAll("[data-eprep]").forEach(b=>b.onclick=()=>{const s=b.dataset.eprep;run(s,()=>patch(s,{programada:false,estado:"repetir",repeticiones:Math.min(99,((EP[s]&&EP[s].repeticiones)||0)+1)}))});
+ $("#ep-pdf").onclick=epPDF;$("#chk-pdf").onclick=chkPDF;
  const all=$("#ep-okall");if(all)all.onclick=async()=>{all.disabled=true;try{const rows=await api(`escenas_programadas?semana=eq.${w}&estado=eq.atrasada`,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({estado:"aprobada"})});(rows||[]).forEach(r=>EP[r.sucursal]=r)}catch(e){MSG="No se pudieron aprobar. Intenta de nuevo."}render()};
  main.querySelectorAll("[data-ept]").forEach(el=>{const[s,k]=el.dataset.ept.split("|"),dk=w+"|"+s+"|"+k;
   el.oninput=()=>{EPD[dk]=el.value};
@@ -164,7 +212,7 @@ function cell(s,sec){const r=reg(s,sec),k=s+"|"+sec;
 function chkHTML(){const w=semana(WK),f=x=>x.toLocaleDateString("es-MX",{day:"numeric",month:"short"});
  let tot=0,env=0;Object.keys(SUC).forEach(s=>DIAS.forEach(([d])=>{const e=CHK[s+"|"+d];if(e!=="no_labora"){tot++;if(e==="enviado")env++}}));
  return`<section class="card"><header><h2>Checklist semanal</h2><div class="wk"><button class="btn" data-wk="-1" aria-label="Semana anterior">‹</button><b>Semana ${w.n}</b><button class="btn" data-wk="1" aria-label="Semana siguiente">›</button>${WK?`<button class="btn" data-wk="0">Hoy</button>`:""}</div></header>
- <p class="small muted" style="margin:0">Del jueves ${f(dd(w.lun,3))} al domingo ${f(dd(w.lun,6))} · ${env} de ${tot} enviados</p><div class="prog"><i style="width:${tot?Math.round(env/tot*100):0}%"></i></div>
+ <div class="ephead"><p class="small muted" style="margin:0">Del jueves ${f(dd(w.lun,3))} al domingo ${f(dd(w.lun,6))} · ${env} de ${tot} enviados</p><button class="btn" id="chk-pdf">Exportar PDF</button></div><div class="prog"><i style="width:${tot?Math.round(env/tot*100):0}%"></i></div>
  <div class="tblw"><table class="chk"><thead><tr><th>Sucursal</th>${DIAS.map(([d,l,k])=>`<th>${l}<small>${f(dd(w.lun,k))}</small></th>`).join("")}</tr></thead><tbody>
  ${Object.entries(SUC).map(([s,n])=>`<tr><td><b>${n}</b></td>${DIAS.map(([d,l])=>{const e=CHK[s+"|"+d],k=s+"|"+d;
   return`<td><div class="ck">${e==="no_labora"?`<button class="nlp" data-ck="${k}" data-v="" title="Quitar No labora">No labora</button>`
