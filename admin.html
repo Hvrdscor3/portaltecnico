@@ -184,7 +184,7 @@ try{S=JSON.parse(localStorage.getItem("lj-admin")||"null")}catch(e){}
 
 async function auth(grant,body){const r=await fetch(SB.url+"/auth/v1/token?grant_type="+grant,{method:"POST",headers:{apikey:SB.key,"Content-Type":"application/json"},body:JSON.stringify(body)});
  const d=await r.json().catch(()=>({}));if(!r.ok)throw d;S={at:d.access_token,rt:d.refresh_token,exp:Date.now()+(d.expires_in||3600)*1000-60000,email:d.user&&d.user.email};localStorage.setItem("lj-admin",JSON.stringify(S))}
-async function token(){if(!S)throw{code:401};if(Date.now()>S.exp)await auth("refresh_token",{refresh_token:S.rt});return S.at}
+async function token(){if(!S)throw{code:401};if(Date.now()>S.exp){try{await auth("refresh_token",{refresh_token:S.rt})}catch(e){logout();throw{code:401}}}return S.at}
 async function api(path,opt={}){const t=await token();const r=await fetch(SB.url+"/rest/v1/"+path,{...opt,headers:{apikey:SB.key,Authorization:"Bearer "+t,"Content-Type":"application/json",...(opt.headers||{})}});
  if(r.status===401){logout();throw{code:401}}if(!r.ok){let m="";try{m=(await r.json()).message}catch(e){}throw{code:r.status,message:m}}const x=await r.text();return x?JSON.parse(x):null}
 function logout(){S=null;localStorage.removeItem("lj-admin");render()}
