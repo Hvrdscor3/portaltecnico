@@ -104,7 +104,7 @@ function epHTML(){const w=semana(WK),lim=epLimite(w),venc=Date.now()>lim,f=x=>x.
  const ids=Object.keys(SUC),cnt=k=>ids.filter(s=>(EP[s]&&EP[s].estado||"pendiente")===k).length;
  const listas=cnt("programada")+cnt("aprobada"),atr=cnt("atrasada"),rep=cnt("repetir"),pen=cnt("pendiente");
  const v=(s,k)=>{const d=EPD[w.id+"|"+s+"|"+k];return d!==undefined?d:(EP[s]&&EP[s][k])||""};
- return`<section class="card"><header><h2>Escenas programadas ${atr?`<span class="pill p-pend" style="margin-left:6px"><i></i>${atr} por aprobar</span>`:""}</h2><div class="wk"><button class="btn" data-wk="-1" aria-label="Semana anterior">‹</button><b>Semana ${w.n}</b><button class="btn" data-wk="1" aria-label="Semana siguiente">›</button>${WK?`<button class="btn" data-wk="0">Hoy</button>`:""}</div></header>
+ return`<section class="card"><header><h2>Escenas programadas ${atr?`<span class="pill p-pend" style="margin-left:6px"><i></i>${atr} por aprobar</span>`:""}</h2><div class="wk"><button class="btn" data-wk="-1" aria-label="Semana anterior">‹</button><b>Semana ${w.n}${WK===0?` <small class="muted">(esta semana)</small>`:""}</b><button class="btn" data-wk="1" aria-label="Semana siguiente">›</button>${WK?`<button class="btn" data-wk="0">Volver a la semana ${semana(0).n}</button>`:""}</div></header>
  <div class="ephead"><p class="small muted" style="margin:0">Fecha límite: jueves ${f(lim)}, 18:00${venc?" (ya pasó)":""} · ${listas} de ${ids.length} listas${atr?` · ${atr} atrasadas`:""}${rep?` · ${rep} por repetir`:""}${pen?` · ${pen} pendientes`:""}</p>
  <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap">${atr>1?`<button class="btn" id="ep-okall">Aprobar las ${atr} atrasadas</button>`:""}<button class="btn" id="ep-pdf">Exportar PDF</button></div></div>
  <div class="prog"><i style="width:${Math.round(listas/ids.length*100)}%"></i></div>
@@ -211,7 +211,7 @@ function cell(s,sec){const r=reg(s,sec),k=s+"|"+sec;
 
 function chkHTML(){const w=semana(WK),f=x=>x.toLocaleDateString("es-MX",{day:"numeric",month:"short"});
  let tot=0,env=0;Object.keys(SUC).forEach(s=>DIAS.forEach(([d])=>{const e=CHK[s+"|"+d];if(e!=="no_labora"){tot++;if(e==="enviado")env++}}));
- return`<section class="card"><header><h2>Checklist semanal</h2><div class="wk"><button class="btn" data-wk="-1" aria-label="Semana anterior">‹</button><b>Semana ${w.n}</b><button class="btn" data-wk="1" aria-label="Semana siguiente">›</button>${WK?`<button class="btn" data-wk="0">Hoy</button>`:""}</div></header>
+ return`<section class="card"><header><h2>Checklist semanal</h2><div class="wk"><button class="btn" data-wk="-1" aria-label="Semana anterior">‹</button><b>Semana ${w.n}${WK===0?` <small class="muted">(esta semana)</small>`:""}</b><button class="btn" data-wk="1" aria-label="Semana siguiente">›</button>${WK?`<button class="btn" data-wk="0">Volver a la semana ${semana(0).n}</button>`:""}</div></header>
  <div class="ephead"><p class="small muted" style="margin:0">Del jueves ${f(dd(w.lun,3))} al domingo ${f(dd(w.lun,6))} · ${env} de ${tot} enviados</p><button class="btn" id="chk-pdf">Exportar PDF</button></div><div class="prog"><i style="width:${tot?Math.round(env/tot*100):0}%"></i></div>
  <div class="tblw"><table class="chk"><thead><tr><th>Sucursal</th>${DIAS.map(([d,l,k])=>`<th>${l}<small>${f(dd(w.lun,k))}</small></th>`).join("")}</tr></thead><tbody>
  ${Object.entries(SUC).map(([s,n])=>`<tr><td><b>${n}</b></td>${DIAS.map(([d,l])=>{const e=CHK[s+"|"+d],k=s+"|"+d;
